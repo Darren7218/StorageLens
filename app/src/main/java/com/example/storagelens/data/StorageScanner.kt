@@ -9,9 +9,9 @@ import java.util.ArrayDeque
 import kotlin.coroutines.coroutineContext
 
 class StorageScanner {
-    suspend fun scan(onProgress: suspend (ScanProgress) -> Unit = {}): StorageScanResult =
+    suspend fun scan(exclusions: Set<String> = emptySet(), onProgress: suspend (ScanProgress) -> Unit = {}): StorageScanResult =
         withContext(Dispatchers.IO) {
-            val root = Environment.getExternalStorageDirectory()
+            val root = Environment.getExternalStorageDirectory().canonicalFile
             val rootPath = runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)
             val stack = ArrayDeque<File>().apply { add(root) }
             val visited = HashSet<String>()
@@ -19,6 +19,7 @@ class StorageScanner {
             val folders = HashMap<String, Acc>()
             val emptyFolders = ArrayList<EmptyFolder>()
             val categories = FileCategory.entries.associateWith { 0L }.toMutableMap()
+            var skipped = 0
             var seen = 0
             var bytes = 0L
 
@@ -27,10 +28,13 @@ class StorageScanner {
                 val f = stack.removeLast()
                 val path = runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
 
+                if (path != rootPath && !CleanupPolicy.isAllowed(f, root, exclusions)) continue
+
                 if (f.isDirectory) {
                     if (!visited.add(path)) continue
                     if (isProtectedAndroidPath(path, rootPath)) continue
                     val children = runCatching { f.listFiles() }.getOrNull()
+                    if (children == null) skipped++
                     if (children != null) {
                         if (children.isEmpty() && path != rootPath && canSuggestEmptyFolder(path, rootPath)) {
                             emptyFolders += EmptyFolder(path, f.name.ifBlank { path }, f.lastModified())
@@ -51,8 +55,9 @@ class StorageScanner {
 
                 var parent = f.parentFile
                 while (parent != null && parent.absolutePath.startsWith(root.absolutePath)) {
-                    val p = parent.absolutePath
-                    folders.getOrPut(p) { Acc(parent.name.ifBlank { p }, parent.lastModified()) }.also {
+                    val dir = parent
+                    val p = dir.absolutePath
+                    folders.getOrPut(p) { Acc(dir.name.ifBlank { p }, dir.lastModified()) }.also {
                         it.bytes += size
                         it.files++
                     }
@@ -69,7 +74,8 @@ class StorageScanner {
                 folders = folders.map { (path, a) -> FolderStat(path, a.name, a.bytes, a.files, a.lastModified) }
                     .sortedByDescending { it.size },
                 emptyFolders = emptyFolders.sortedBy { it.path.length }.reversed(),
-                categoryBytes = categories
+                categoryBytes = categories,
+                skippedFolders = skipped
             )
         }
 

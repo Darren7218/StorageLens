@@ -1,5 +1,6 @@
 package com.example.storagelens.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -24,7 +25,8 @@ class DuplicateFinder {
             coroutineContext.ensureActive()
             val quickGroups = linkedMapOf<String, MutableList<ScannedFile>>()
             for (item in group) {
-                val q = runCatching { quickHash(item.file, item.size) }.getOrNull()
+                coroutineContext.ensureActive()
+                val q = runCatching { if (CleanupPolicy.isUnchanged(item)) quickHash(item.file, item.size) else null }.getOrNull()
                 if (q != null) quickGroups.getOrPut(q) { mutableListOf() }.add(item)
                 done++
                 if (done % 20 == 0 || done == total) onProgress(done, total)
@@ -33,7 +35,11 @@ class DuplicateFinder {
             for (likely in quickGroups.values.filter { it.size > 1 }) {
                 val fullGroups = linkedMapOf<String, MutableList<ScannedFile>>()
                 for (item in likely) {
-                    val h = runCatching { sha256(item.file) }.getOrNull() ?: continue
+                    coroutineContext.ensureActive()
+                    val h = try { if (CleanupPolicy.isUnchanged(item)) sha256(item.file) else null }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { null } ?: continue
+                    if (!CleanupPolicy.isUnchanged(item)) continue
                     fullGroups.getOrPut(h) { mutableListOf() }.add(item)
                 }
                 for ((hash, same) in fullGroups) {
@@ -58,11 +64,12 @@ class DuplicateFinder {
         return md.digest().hex()
     }
 
-    private fun sha256(file: File): String {
+    private suspend fun sha256(file: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         val b = ByteArray(256 * 1024)
         FileInputStream(file).use { input ->
             while (true) {
+                coroutineContext.ensureActive()
                 val n = input.read(b)
                 if (n <= 0) break
                 md.update(b, 0, n)

@@ -45,7 +45,7 @@ fun FileRow(file: ScannedFile, subtitle: String, onDelete: (() -> Unit)? = null)
 
 @Composable
 fun PhotoThumb(file: ScannedFile, modifier: Modifier = Modifier) {
-    val image by produceState<android.graphics.Bitmap?>(null, file.path) {
+    val image by produceState<android.graphics.Bitmap?>(null, file.path, file.lastModified, file.size) {
         value = withContext(Dispatchers.IO) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)

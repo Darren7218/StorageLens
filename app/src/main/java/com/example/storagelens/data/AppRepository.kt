@@ -48,9 +48,9 @@ class AppRepository(private val context: Context) {
 
             val sourceBytes = runCatching { File(app.sourceDir).length() }.getOrDefault(0L) +
                 (app.splitSourceDirs?.sumOf { p -> runCatching { File(p).length() }.getOrDefault(0L) } ?: 0L)
-            val total = if (stats != null) stats.appBytes + stats.dataBytes + stats.cacheBytes else sourceBytes
+            val total = if (stats != null) stats.appBytes + stats.dataBytes else sourceBytes
             val last = usage[app.packageName]?.lastTimeUsed ?: 0L
-            val score = if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) 0 else cleanupScore(last, total, granted)
+            val score = if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) 0 else cleanupScore(if (last > 0) last else pkg?.firstInstallTime ?: 0L, total, granted)
             val reason = if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) "System app"
                 else cleanupReason(last, total, granted)
 
@@ -93,7 +93,7 @@ class AppRepository(private val context: Context) {
     private fun cleanupReason(lastUsed: Long, total: Long, usageGranted: Boolean): String {
         if (!usageGranted) return "Enable Usage Access for a cleanup score"
         val days = daysAgo(lastUsed)
-        val use = if (days == Long.MAX_VALUE) "not seen used in the last year" else "last used ${days}d ago"
+        val use = if (days == Long.MAX_VALUE) "no usage record in available history" else "last used ${days}d ago"
         return "$use • ${formatBytes(total)}"
     }
 }

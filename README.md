@@ -1,74 +1,78 @@
-# StorageLens v0.2
+# StorageLens 0.3
 
-A free, local-first Android storage cleaner for **Android 13, 14, 15 and 16**.
+An offline Android storage analyzer and cleaner. Android 13+ (API 33), targeting Android 16 (API 36). No Internet permission, ads, accounts or telemetry.
 
-- Minimum Android: 13 / API 33
-- Target / compile SDK: Android 16 / API 36
-- No Internet permission
-- No ads, account, telemetry or subscriptions
+## What's new
 
-## v0.2 features
+- A redesigned dashboard with a storage ring, free-space summary, scan progress, cleanup cards and a shared-storage breakdown.
+- A searchable file review queue with size/date/name sorting, batch selection, image previews, open-in-app and a permanent-deletion confirmation listing every selected file.
+- Review categories for old downloads, files over 100 MiB, WhatsApp/Telegram shared media, archives/backups, stale logs/temp files and zero-byte text/temp files.
+- Exact duplicates show a retained **KEEP** copy. Before deleting a duplicate, the engine verifies the selected copy and an unselected original again using SHA-256.
+- Protect individual files or entire folders from scans and deletion. Manage protections from the shield button.
+- A local history of the last 30 cleanups: deleted file bytes/count, skipped files and removed empty folders. History does not retain filenames.
+- Cancellable scans, background deletion, permission refresh when returning from Settings, and refreshed file/category/folder totals after cleanup.
+- A launcher icon, reproducible Gradle wrapper, deletion regression tests and GitHub Actions build/test/lint workflow.
 
-### Safe Clean
-High-confidence batch cleanup only:
+## What is suggested versus review-only?
 
-- exact duplicate copies (keeps newest)
-- stale `.crdownload`, `.part`, `.partial`, `.download`
-- old `.tmp`, `.temp`, `.log`, `.dmp`, and very old `.bak`
-- generated `.thumbnails` files
-- APK installers whose installed app is the same version or newer
-- old invalid APK files
-- removable empty folders (standard top-level folders excluded)
+| Category | Suggested queue | Selection |
+| --- | --- | --- |
+| Exact duplicate copies | Yes; newest copy kept | User selects |
+| Partial downloads unchanged 7+ days | Yes | User selects |
+| `.tmp`/`.temp` in cache/temp folders, unchanged 14+ days | Yes | User selects |
+| `.thumbnails` artifacts unchanged 7+ days | Yes | User selects |
+| APK same/older than installed version, unchanged 7+ days | Yes | User selects |
+| Backups, archives, logs, ordinary temporary files | Review only | User selects |
+| Large files, chat media, old downloads, empty text/temp files | Review only | User selects |
+| Similar photos, screenshots/memes | Review only | Individual confirmation |
+| Unreadable/newer/not-installed APKs | Review only | User selects |
+| Empty folders | Separate Folders action | User confirms |
 
-The Safe Clean button deliberately does **not** automatically remove similar photos, screenshots/memes, ordinary old files, documents, or apps.
+Nothing is preselected or automatically deleted. File age means **last modified**, not last opened. Categories can overlap; do not add card totals together. The suggested total is deduplicated by path and excludes duplicate keepers. Deleted bytes are the successful files' logical sizes, not a promise of an identical immediate filesystem free-space increase.
 
-### Duplicate detection
-Size grouping -> first/last 64 KiB quick SHA-256 -> full SHA-256 verification.
+**Deletion is permanent; there is no recycle bin or undo.** Protected paths, files changed since scanning, unknown paths, symlinks/out-of-root paths and last verified duplicate copies are skipped. Deleting folders is non-recursive and rechecks that they are empty. A filesystem can change concurrently: metadata/hash checks reduce risk but cannot provide an atomic snapshot against other apps writing at the exact moment of deletion.
 
-### Similar photo detection
-On-device 64-bit perceptual dHash, aspect-ratio check, and an 8-segment candidate index to avoid brute-force all-pairs comparisons. Limited to the first 4,000 decodable images per scan to bound RAM/CPU work.
+## Other tools retained
 
-### Screenshots / memes review
-Finds images using screenshot/screen-capture/meme filenames and folders and shows local thumbnails for review.
+- Exact duplicates: size grouping → first/last 64 KiB SHA-256 → full SHA-256.
+- Similar photos: on-device perceptual dHash and aspect-ratio comparison; at most 4,000 eligible images. Similar images are suggestions, not guaranteed duplicates.
+- Screenshots/memes: filename/folder heuristics, not image-content classification.
+- Folder treemap and recursive size/count inventory.
+- App analytics with optional Usage Access; last-used hints, size/cache totals, Android manage-space and user-confirmed uninstall.
 
-### APK cleanup
-Parses `.apk` archives with PackageManager and compares the APK version code with the currently installed package. APKs that appear to be upgrades or apps that are not installed are review-only.
+## Android limits
 
-### Folder analyzer
-- recursive folder size
-- recursive file count
-- top-level proportional treemap
-- empty-folder removal
+The scan covers primary shared storage, excluding protected paths and restricted `Android/data` and `Android/obb` folders. It is not a full filesystem or SD-card scan. Unreadable folder counts are reported separately; restricted and user-excluded paths are intentionally omitted. Android controls other apps' private caches; the system cleanup shortcut may not be available on every phone. StorageLens does not bypass app isolation, use accessibility automation or claim to remove every unnecessary file.
 
-### Apps
-With Usage Access:
+## Build and run
 
-- last-used history
-- app/data/cache storage stats
-- 0-100 cleanup score based on inactivity + occupied storage
-- Android manage-space/app-details flow
-- user-confirmed uninstall flow
+1. Extract/open this folder in Android Studio. Use JDK 17 and Android SDK 36.
+2. Sync Gradle, then run on an Android 13–16 phone or emulator.
+3. On Clean, grant **All files access** and return to the app. Tap **Analyze storage**.
+4. Review a category, select files, tap **Review deletion**, inspect the full list and confirm.
+5. Optional: enable **Usage Access** on Apps for usage/storage analytics.
 
-## Android restrictions respected
+Windows PowerShell:
 
-Even with All files access, Android does not expose other apps' private `Android/data` and `Android/obb` content to normal third-party cleaners. Clearing other apps' cache is also mediated by Android's system UI. StorageLens does not use accessibility tricks, root assumptions, hidden APIs, or fake cleanup numbers.
+```powershell
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ".\app\build\outputs\apk\debug\app-debug.apk"
+```
 
-## Build
+macOS/Linux:
 
-1. Open the project folder in Android Studio.
-2. Use JDK 17.
-3. Install Android SDK 36 if prompted.
-4. Sync Gradle.
-5. Run on Android 13-16.
-6. Grant **All files access** when prompted by the Clean screen.
-7. Optional: grant **Usage Access** for app analytics.
+```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
 
-Build stack: AGP 8.13.2, Gradle 8.13, Kotlin 2.3.21, Jetpack Compose.
+To install over an existing version, build with the same signing key as that installation. Avoid uninstalling simply to work around a signing mismatch if you want to preserve app settings.
 
-## Google Play note
+Build stack: AGP 8.13.2, Gradle 8.13, Kotlin 2.3.21, Compose BOM 2026.04.01. Tests exercise real temporary files, not the phone's storage. See [verification notes](docs/VERIFICATION.md) for execution results and remaining device checks.
 
-`MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` are policy-sensitive permissions. They make sense for a genuine file manager/storage cleaner, but Google Play still reviews whether the app's core purpose qualifies. For personal sideloading/testing, Android itself can grant the special access through Settings.
+## Research and implementation
 
-## Clean-room note
+The review-first cleanup categories were informed by [Files by Google's cleanup help](https://support.google.com/files/answer/9713869). Protected paths and separate maintenance tools are common patterns illustrated by [SD Maid SE](https://github.com/d4rken-org/sdmaid-se). Implementation is original; no source code, icons or assets were copied from those projects.
 
-The project uses common storage-cleaner techniques and is intentionally implemented from scratch rather than copying GPL source from existing cleaners.
+Android behavior follows [all-files access documentation](https://developer.android.com/training/data-storage/manage-all-files). App totals use app bytes + data bytes because [data bytes already include cache](https://developer.android.com/reference/android/app/usage/StorageStats#getDataBytes()).
+
+`MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` are policy-sensitive permissions. Store distribution still requires review of the app's qualifying core functionality.

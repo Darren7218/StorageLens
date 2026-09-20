@@ -4,27 +4,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.example.storagelens.util.daysAgo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 
 class CleanupAnalyzer(private val context: Context) {
     fun safeFileCandidates(files: List<ScannedFile>): List<CleanCandidate> {
-        val out = LinkedHashMap<String, CleanCandidate>()
-        for (f in files) {
-            val path = f.path.replace('\\', '/').lowercase()
-            val ext = f.name.substringAfterLast('.', "").lowercase()
-            val age = daysAgo(f.lastModified)
-
-            when {
-                isThumbnailCache(path) -> out[f.path] = CleanCandidate(f, CleanupKind.THUMBNAIL, "Generated thumbnail cache")
-                ext in setOf("crdownload", "part", "partial", "download") && age >= 7 ->
-                    out[f.path] = CleanCandidate(f, CleanupKind.PARTIAL, "Stale partial download (${age}d)")
-                ext in setOf("tmp", "temp", "log", "dmp") && age >= 14 ->
-                    out[f.path] = CleanCandidate(f, CleanupKind.TEMP, "Old temporary/log file (${age}d)")
-                ext == "bak" && age >= 90 ->
-                    out[f.path] = CleanCandidate(f, CleanupKind.TEMP, "Old backup/temp file (${age}d)")
-            }
-        }
-        return out.values.sortedByDescending { it.file.size }
+        return files.mapNotNull { CleanupPolicy.recommended(it) }.sortedByDescending { it.file.size }
     }
 
     fun reviewImages(files: List<ScannedFile>): List<ReviewImage> = files.asSequence()
@@ -45,6 +31,7 @@ class CleanupAnalyzer(private val context: Context) {
     suspend fun analyzeApks(files: List<ScannedFile>): List<ApkCandidate> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         files.asSequence().filter { it.name.endsWith(".apk", ignoreCase = true) }.map { f ->
+            coroutineContext.ensureActive()
             val archive = runCatching {
                 pm.getPackageArchiveInfo(f.path, PackageManager.PackageInfoFlags.of(0L))
             }.getOrNull()

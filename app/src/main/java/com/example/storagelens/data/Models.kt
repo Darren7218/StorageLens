@@ -45,7 +45,7 @@ data class CleanCandidate(
 
 enum class ApkStatus(val label: String, val safeToDelete: Boolean) {
     REPLACED("Installed version is same/newer", true),
-    INVALID("Unreadable APK", true),
+    INVALID("Unreadable APK — review manually", false),
     UPDATE_COPY("APK is newer than installed app", false),
     NOT_INSTALLED("App is not currently installed", false),
     UNKNOWN("Could not compare", false)
@@ -75,9 +75,10 @@ data class AppUsageInfo(
     val cleanupScore: Int,
     val cleanupReason: String
 ) {
+    // Android dataBytes already includes cacheBytes.
     val totalBytes: Long?
         get() = if (appBytes == null && dataBytes == null && cacheBytes == null) null
-        else (appBytes ?: 0L) + (dataBytes ?: 0L) + (cacheBytes ?: 0L)
+        else (appBytes ?: 0L) + (dataBytes ?: 0L)
 }
 
 data class ScanProgress(val filesSeen: Int = 0, val bytesSeen: Long = 0L, val currentPath: String = "")
@@ -86,5 +87,6 @@ data class StorageScanResult(
     val files: List<ScannedFile>,
     val folders: List<FolderStat>,
     val emptyFolders: List<EmptyFolder>,
-    val categoryBytes: Map<FileCategory, Long>
+    val categoryBytes: Map<FileCategory, Long>,
+    val skippedFolders: Int = 0
 )

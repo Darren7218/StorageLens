@@ -28,7 +28,7 @@ class SimilarPhotoFinder {
         val fps = ArrayList<Fingerprint>(images.size)
         images.forEachIndexed { index, file ->
             coroutineContext.ensureActive()
-            fingerprint(file)?.let(fps::add)
+            try { fingerprint(file)?.let(fps::add) } catch (_: RuntimeException) { /* Malformed image; keep scanning. */ }
             if (index % 20 == 0 || index == images.lastIndex) onProgress(index + 1, images.size)
         }
 
