@@ -2,6 +2,8 @@
 
 An offline Android storage analyzer and cleaner. Android 13+ (API 33), targeting Android 16 (API 36). No Internet permission, ads, accounts or telemetry.
 
+- **Latest Release APK (`v0.3.0`):** [GitHub Releases](https://github.com/Darren7218/StorageLens/releases)
+
 ## What's new
 
 - A redesigned dashboard with a storage ring, free-space summary, scan progress, cleanup cards and a shared-storage breakdown.
